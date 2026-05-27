@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>写真台帳</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Noto Sans JP', 'Meiryo', sans-serif;
+    background: #e8e8e8;
+    color: #222;
+  }
+
+  /* ===== TOOLBAR ===== */
+  #toolbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 52px;
+    background: #1a1a2e;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 16px;
+    z-index: 1000;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  }
+
+  #toolbar .title {
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    margin-right: 8px;
+  }
+
+  #toolbar input[type="text"] {
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 4px;
+    color: #fff;
+    padding: 4px 10px;
+    font-size: 13px;
+    width: 260px;
+  }
+  #toolbar input[type="text"]::placeholder { color: rgba(255,255,255,0.45); }
+  #toolbar input[type="text"]:focus { outline: none; border-color: rgba(255,255,255,0.5); }
+
+  #toolbar .sep {
+    width: 1px; height: 28px;
+    background: rgba(255,255,255,0.2);
+    margin: 0 4px;
+  }
+
+  .btn {
+    padding: 6px 14px;
+    border-radius: 4px;
+    border: none;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    transition: opacity .15s;
+  }
+  .btn:hover { opacity: 0.82; }
+  .btn:active { opacity: 0.65; }
+
+  .btn-add {
+    background: #2a9d8f;
+    color: #fff;
+  }
+  .btn-print {
+    background: #e9c46a;
+    color: #1a1a2e;
+  }
+  .btn-clear {
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+  }
+
+  /* ===== PAGES AREA ===== */
+  #pages {
+    padding: 72px 24px 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+  }
+
+  /* ===== A4 PAGE ===== */
+  .page {
+    width: 1123px;
+    min-height: 794px;
+    background: #fff;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.25);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  .page-header {
+    border-bottom: 2px solid #1a1a2e;
+    padding: 10px 16px 8px;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .page-header .doc-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #1a1a2e;
+    flex: 1;
+  }
+
+  .page-header .page-num {
+    font-size: 11px;
+    color: #888;
+  }
+
+  .page-header .page-date {
+    font-size: 11px;
+    color: #555;
+    border: none;
+    outline: none;
+    background: transparent;
+    width: 100px;
+    text-align: right;
+    font-family: inherit;
+  }
+
+  /* ===== 2x2 PHOTO GRID ===== */
+  .photo-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 0;
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .photo-cell {
+    display: flex;
+    flex-direction: column;
+    border: 1.5px solid #ccc;
+    border-radius: 3px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* drop zone */
+  .photo-drop {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f5f5f5;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    min-height: 200px;
+    transition: background .15s;
+  }
+
+  .photo-drop.dragover {
+    background: #dff0f7;
+    border: 2px dashed #2a9d8f;
+  }
+
+  .photo-drop img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  .drop-hint {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+    color: #aaa;
+  }
+
+  .drop-hint svg {
+    width: 36px; height: 36px;
+    stroke: #ccc;
+    fill: none;
+  }
+
+  .drop-hint span {
+    font-size: 12px;
+  }
+
+  .photo-drop:hover .drop-hint { color: #888; }
+
+  /* remove photo btn */
+  .remove-photo {
+    position: absolute;
+    top: 6px; right: 6px;
+    width: 22px; height: 22px;
+    background: rgba(0,0,0,0.55);
+    color: #fff;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+  }
+  .photo-cell:hover .remove-photo { display: flex; }
+
+  /* cell number badge */
+  .cell-num {
+    position: absolute;
+    top: 4px; left: 6px;
+    font-size: 10px;
+    color: rgba(0,0,0,0.35);
+    font-weight: 700;
+    pointer-events: none;
+  }
+
+  /* comment input */
+  .photo-comment {
+    border: none;
+    border-top: 1px solid #ddd;
+    padding: 5px 8px;
+    font-size: 12px;
+    font-family: inherit;
+    width: 100%;
+    resize: none;
+    height: 30px;
+    background: #fff;
+    color: #222;
+    line-height: 1.4;
+  }
+  .photo-comment:focus { outline: none; background: #fffdf4; }
+  .photo-comment::placeholder { color: #bbb; }
+
+  /* page footer */
+  .page-footer {
+    border-top: 1px solid #ddd;
+    padding: 5px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .page-footer .footer-note {
+    font-size: 10px;
+    color: #bbb;
+    border: none;
+    outline: none;
+    background: transparent;
+    width: 300px;
+    font-family: inherit;
+  }
+
+  .page-footer .footer-right {
+    font-size: 10px;
+    color: #ccc;
+  }
+
+  /* delete page btn */
+  .btn-del-page {
+    position: absolute;
+    top: -12px; right: -12px;
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    background: #c0392b;
+    color: #fff;
+    border: none;
+    cursor: pointer;
+    font-size: 14px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+  .page:hover .btn-del-page { display: flex; }
+
+  /* ===== PRINT ===== */
+  @media print {
+    @page {
+      size: A4 landscape;
+      margin: 0;
+    }
+    body { background: #fff; }
+    #toolbar { display: none; }
+    #pages { padding: 0; gap: 0; }
+
+    .page {
+      width: 297mm;
+      height: 210mm;
+      min-height: unset;
+      box-shadow: none;
+      page-break-after: always;
+      break-after: page;
+      page-break-inside: avoid;
+      break-inside: avoid;
+      overflow: hidden;
+    }
+
+    .photo-grid {
+      height: calc(210mm - 44px - 26px);
+      flex: unset;
+    }
+
+    .photo-drop {
+      min-height: unset;
+    }
+
+    .btn-del-page { display: none !important; }
+    .remove-photo { display: none !important; }
+    .photo-drop { cursor: default; }
+
+    .photo-comment {
+      border-top: 1px solid #ccc;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <span class="title">📷 写真台帳</span>
+  <input type="text" id="docTitle" placeholder="工事名・案件名を入力" value="">
+  <div class="sep"></div>
+  <button class="btn btn-add" onclick="addPage()">＋ ページ追加</button>
+  <button class="btn btn-print" onclick="window.print()">🖨 印刷 / PDF</button>
+  <button class="btn btn-clear" onclick="clearAll()">全消去</button>
+  <div class="sep"></div>
+  <label style="color:#aaa;font-size:12px;white-space:nowrap;">画質</label>
+  <input type="range" id="qualitySlider" min="10" max="95" value="60" step="5"
+    style="width:80px;accent-color:#2a9d8f;cursor:pointer;"
+    oninput="document.getElementById('qualityVal').textContent=this.value+'%'">
+  <span id="qualityVal" style="color:#fff;font-size:12px;min-width:34px;">60%</span>
+</div>
+
+<div id="pages"></div>
+
+<script>
+let pageCount = 0;
+
+function addPage() {
+  pageCount++;
+  const num = pageCount;
+  const today = new Date().toLocaleDateString('ja-JP', {year:'numeric',month:'2-digit',day:'2-digit'});
+
+  const page = document.createElement('div');
+  page.className = 'page';
+  page.dataset.pageNum = num;
+
+  const delBtn = document.createElement('button');
+  delBtn.className = 'btn-del-page';
+  delBtn.title = 'このページを削除';
+  delBtn.textContent = '×';
+  delBtn.onclick = () => {
+    if(confirm('このページを削除しますか？')) page.remove();
+  };
+  page.appendChild(delBtn);
+
+  const header = document.createElement('div');
+  header.className = 'page-header';
+
+  const titleEl = document.createElement('div');
+  titleEl.className = 'doc-title';
+  titleEl.id = 'page-doc-title-' + num;
+  titleEl.textContent = document.getElementById('docTitle').value || '工事写真台帳';
+
+  document.getElementById('docTitle').addEventListener('input', () => {
+    titleEl.textContent = document.getElementById('docTitle').value || '工事写真台帳';
+  });
+
+  const dateInput = document.createElement('input');
+  dateInput.type = 'text';
+  dateInput.className = 'page-date';
+  dateInput.value = today;
+
+  const pageNum = document.createElement('div');
+  pageNum.className = 'page-num';
+  pageNum.textContent = 'P.' + num;
+
+  header.appendChild(titleEl);
+  header.appendChild(dateInput);
+  header.appendChild(pageNum);
+  page.appendChild(header);
+
+  const grid = document.createElement('div');
+  grid.className = 'photo-grid';
+
+  for (let i = 1; i <= 4; i++) {
+    grid.appendChild(createPhotoCell(num, i));
+  }
+
+  page.appendChild(grid);
+
+  const footer = document.createElement('div');
+  footer.className = 'page-footer';
+  const note = document.createElement('input');
+  note.type = 'text';
+  note.className = 'footer-note';
+  note.placeholder = '備考・現場情報など';
+  const right = document.createElement('div');
+  right.className = 'footer-right';
+  right.textContent = '写真台帳ツール';
+  footer.appendChild(note);
+  footer.appendChild(right);
+  page.appendChild(footer);
+
+  document.getElementById('pages').appendChild(page);
+  page.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function createPhotoCell(pageNum, cellNum) {
+  const cell = document.createElement('div');
+  cell.className = 'photo-cell';
+
+  const dropZone = document.createElement('div');
+  dropZone.className = 'photo-drop';
+
+  const badge = document.createElement('div');
+  badge.className = 'cell-num';
+  badge.textContent = cellNum;
+
+  const hint = document.createElement('div');
+  hint.className = 'drop-hint';
+  hint.innerHTML = `
+    <svg viewBox="0 0 24 24" stroke-width="1.3">
+      <rect x="3" y="3" width="18" height="18" rx="2"/>
+      <circle cx="8.5" cy="8.5" r="1.5"/>
+      <polyline points="21 15 16 10 5 21"/>
+    </svg>
+    <span>ドラッグ＆ドロップ</span>
+    <span style="font-size:10px;color:#ccc">またはクリックで選択</span>
+  `;
+
+  const removeBtn = document.createElement('button');
+  removeBtn.className = 'remove-photo';
+  removeBtn.textContent = '×';
+  removeBtn.title = '写真を削除';
+
+  dropZone.appendChild(badge);
+  dropZone.appendChild(hint);
+  dropZone.appendChild(removeBtn);
+
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.style.display = 'none';
+
+  dropZone.addEventListener('click', (e) => {
+    if (e.target === removeBtn) return;
+    fileInput.click();
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) loadImage(fileInput.files[0], dropZone, hint, removeBtn);
+  });
+
+  dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('dragover');
+  });
+
+  dropZone.addEventListener('dragleave', () => {
+    dropZone.classList.remove('dragover');
+  });
+
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) {
+      loadImage(file, dropZone, hint, removeBtn);
+    }
+  });
+
+  removeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const img = dropZone.querySelector('img');
+    if (img) img.remove();
+    hint.style.display = '';
+    removeBtn.style.display = 'none';
+  });
+
+  const comment = document.createElement('textarea');
+  comment.className = 'photo-comment';
+  comment.placeholder = 'コメントを入力...';
+  comment.rows = 1;
+
+  cell.appendChild(dropZone);
+  cell.appendChild(fileInput);
+  cell.appendChild(comment);
+
+  return cell;
+}
+
+function loadImage(file, dropZone, hint, removeBtn) {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const original = new Image();
+    original.onload = () => {
+      const quality = (parseInt(document.getElementById('qualitySlider').value) || 60) / 100;
+      const MAX = 1920;
+      let w = original.width, h = original.height;
+      if (w > MAX || h > MAX) {
+        if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
+        else { w = Math.round(w * MAX / h); h = MAX; }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(original, 0, 0, w, h);
+      const compressed = canvas.toDataURL('image/jpeg', quality);
+      let img = dropZone.querySelector('img');
+      if (!img) { img = document.createElement('img'); dropZone.appendChild(img); }
+      img.src = compressed;
+      hint.style.display = 'none';
+      removeBtn.style.display = 'flex';
+    };
+    original.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearAll() {
+  if (confirm('全ページを削除しますか？')) {
+    document.getElementById('pages').innerHTML = '';
+    pageCount = 0;
+  }
+}
+
+// 起動時に1ページ追加
+addPage();
+</script>
+</body>
+</html>
